@@ -1,9 +1,10 @@
 // node test.js          — offline seams (fixtures)
-// node test.js --live   — also reads the real canon DB, cuts the OpenPaper hall, and checks every
-//                         door (full card) and source URL answers. CI runs --live on push and daily.
+// node test.js --live   — also reads the real canon DB and OpenT1's live feed + rules, cuts every hall,
+//                         and checks every door (full card) and source URL answers. CI runs --live on push and daily.
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const S = require('./shorts.js');
 
 let failed = 0, passed = 0;
@@ -76,6 +77,67 @@ async function loadSeams() {
   ok(S.CANON_URL === 'https://raw.githubusercontent.com/hectorchanht/openteacher/main/public/canon/canon.json', 'reads the one canon DB (owner: openteacher)');
 }
 
+// --- second hall: OpenInsurance (canon dissection format) ------------------------
+function icard(no, over) {
+  const body = (over && over.body != null) ? over.body : [
+    '## 卡 ' + no + ' — 保險題 ' + no, '',
+    '**** 問題 ' + no + '？', '',
+    '**** 答案 ' + no + '。', '',
+    '**** 長文。', '',
+    '****', '- 細節。', '',
+    '**** 香港／通用｜來源：某處 https://www.ia.org.hk/x' + no + ' ；另一處 https://example.org/y'
+  ].join('\n');
+  return Object.assign({ id: 'openinsurance/content-pack-v1#' + no, hall: 'openinsurance', no: String(no), title: '保險題 ' + no,
+    label_status: 'stripped-in-copy', urls: ['https://www.ia.org.hk/x' + no] }, over, { body });
+}
+{
+  const r = S.cutHall(canon([icard(2), icard(1), icard(9), card(1)]), 'openinsurance');
+  ok(r.total === 3 && r.shorts.map(s => s.no).join() === '1,2', 'insurance hall cut alone, ordered');
+  ok(r.skipped.length === 1 && /no door/.test(r.skipped[0].problems.join()), 'insurance card with no door is skipped, not guessed');
+  const s = r.shorts[0];
+  ok(s.hook === '問題 1？' && s.answer === '答案 1。', 'insurance hook = the card\'s own question, answer = its own gist, word for word');
+  ok(s.field === '香港／通用', 'insurance short says where it applies: ' + s.field);
+  ok(s.label === 'unlabelled', 'insurance label is "unlabelled" while the canon strips its chips — never guessed');
+  ok(s.source === 'https://www.ia.org.hk/x1', 'insurance source = the card\'s first canon URL');
+  ok(s.door === 'https://openinsurance.dawnstudio.app/#d-what-insurance-is', 'insurance door is the dissection anchor in its hall');
+  const noUrls = S.cutHall(canon([icard(1, { urls: [] })]), 'openinsurance').shorts[0];
+  ok(noUrls && noUrls.source === 'https://www.ia.org.hk/x1', 'insurance source falls back to the 來源 line');
+  ok(S.HALLS.openinsurance.note && /not advice/.test(S.HALLS.openinsurance.note.en) && /唔係建議/.test(S.HALLS.openinsurance.note.zh), 'insurance shorts say: education, not advice');
+  ok(Object.keys(S.HALLS.openinsurance.doors).length === 8, 'all eight dissections have a door');
+}
+
+// --- OpenT1 vertical: OpenT1's own rule decides ----------------------------------
+const T1_RULES = require('./test-fixtures/alarm-rules-stub.js');
+function t1(over) { return Object.assign({ id: 'a', topic: 't1', label: 'official', date: '2026-01-02', title: { en: 'E', zh: '中' }, source: 'https://lolesports.com/x' }, over); }
+{
+  const r = S.cutAlarm({ items: [t1({ id: 'old', date: '2025-01-01' }), t1({ id: 'new' }), t1({ id: 'fake', source: 'https://leaks.example/x' }), t1({ id: 'rum', label: 'rumour', source: 'https://reddit.com/x' })] }, T1_RULES);
+  ok(r.total === 4 && r.shorts.length === 3, 'OpenT1 items cut: ' + r.shorts.length + '/' + r.total);
+  ok(r.skipped.length === 1 && r.skipped[0].id === 'fake' && /official source/.test(r.skipped[0].problems.join()), 'fake-official item is skipped and named (OpenT1\'s rule), never shown');
+  ok(r.shorts[0].id === 'new', 'OpenT1 shorts newest first');
+  const rum = r.shorts.find(s => s.id === 'rum');
+  ok(rum && rum.label === 'rumour', 'OpenT1 label passed through as OpenT1 set it — rumour stays rumour');
+  ok(r.shorts[0].hook.en === 'E' && r.shorts[0].hook.zh === '中', 'OpenT1 hook is the item\'s own en + zh title');
+  ok(r.shorts[0].door === 'https://opent1.dawnstudio.app/#alarm', 'OpenT1 door opens its Alarm');
+  let threw = ''; try { S.cutAlarm({ items: [] }, null); } catch (e) { threw = e.message; }
+  ok(/rules .*not loaded/.test(threw), 'no OpenT1 rules → error, never shown unjudged');
+  threw = ''; try { S.cutAlarm({}, T1_RULES); } catch (e) { threw = e.message; }
+  ok(/format changed/.test(threw), 'OpenT1 feed format change throws');
+  ['official', 'rumour', 'unverified'].forEach(k => ok(S.LABELS[k] && S.LABELS[k].cls === 'lbl-' + k, 'OpenShort shows OpenT1 label ' + k));
+  ok(S.ALARM_URL === 'https://opent1.dawnstudio.app/alarm.json' && S.ALARM_RULES_URL === 'https://opent1.dawnstudio.app/alarm.js', 'reads OpenT1\'s own feed and rules (owner: opent1)');
+}
+async function t1LoadSeams() {
+  const data = { updated: '2026-11-30', items: [t1()] };
+  const good = (u) => Promise.resolve({ ok: true, json: () => Promise.resolve(/alarm\.json$/.test(u) ? data : canon([])) });
+  const r1 = await S.load('opent1', good, T1_RULES);
+  ok(r1.ok && r1.shorts.length === 1 && r1.generatedAt === '2026-11-30', 'load(opent1) reads alarm.json and cuts it');
+  const r2 = await S.load('opent1', good, null);
+  ok(!r2.ok && /rules/.test(r2.error), 'load(opent1) without rules → visible error');
+  const r3 = await S.load('opent1', () => Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [t1({ source: 'https://leaks.example/x' })] }) }), T1_RULES);
+  ok(!r3.ok && /no showable/.test(r3.error), 'OpenT1 feed with nothing showable → error, not an empty feed');
+  const r4 = await S.load('nope', good);
+  ok(!r4.ok && /no such hall/.test(r4.error), 'unknown hall → error');
+}
+
 // --- pages ----------------------------------------------------------------------
 {
   const feed = fs.readFileSync(path.join(__dirname, 'feed', 'index.html'), 'utf8');
@@ -86,14 +148,68 @@ async function loadSeams() {
   ok(/errorEl\(res\.error\)/.test(feed) && /retry/.test(feed), 'feed shows the read error with a retry');
   ok(/p\.set\('s',no\)/.test(feed) && /params\.get\('s'\)/.test(feed), 'URL = state: ?s=<card> written and read');
   ok(/prefers-reduced-motion/.test(feed), 'feed honours reduced motion');
+  ok(/params\.get\('hall'\)/.test(feed) && /p\.set\('hall',h\)/.test(feed), 'URL = state: ?hall=<hall> read and written');
+  ok(/HALL_ORDER=\['openpaper','openinsurance','opent1'\]/.test(feed) && /aria-current/.test(feed), 'feed offers the three halls as tabs');
+  ok(/OpenShort\.ALARM_RULES_URL/.test(feed) && /load\(want,null,rules\)/.test(feed), 'OpenT1 shorts are judged by OpenT1\'s own alarm.js');
+  ['lbl-official', 'lbl-rumour', 'lbl-unverified', 'lbl-preprint', 'lbl-reviewed', 'lbl-unlabelled'].forEach(c => ok(new RegExp('\\.' + c + '\\{').test(feed), 'feed styles label ' + c));
   const home = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   ok(/href="\/feed\/"/.test(home), 'home page links the feed');
   ok(/<h1>OpenShort<\/h1>/.test(home) && /END GOAL/.test(home), 'founding page kept (h1, END GOAL)');
-  ok(/First feed live/.test(home) && /第一批 feed 已上線/.test(home), 'STATUS states the first feed is live (EN + 繁中)');
+  ok(/Step 2 shipped/.test(home) && /第二步已於/.test(home), 'STATUS states step 2 (second hall + OpenT1) shipped (EN + 繁中)');
+  ok(/\/feed\/\?hall=openinsurance/.test(home) && /\/feed\/\?hall=opent1/.test(home), 'home page links each new hall');
 }
 
 // --- live -----------------------------------------------------------------------
+async function getStatus(url) {
+  let last = '';
+  for (let i = 0; i < 3; i++) {
+    last = await fetch(url, { method: 'GET', redirect: 'follow', headers: { 'user-agent': 'openshort-test' } }).then(r => r.status).catch(e => String(e));
+    if (last === 200 || last === 403) return last;
+  }
+  return last;
+}
+async function text(url) { return fetch(url, { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').catch(() => ''); }
+// Runs another product's plain no-build script (its own published rules) in a sandbox and returns its exports.
+function runScript(src, file) { const m = { exports: {} }; vm.runInNewContext(src, { module: m, exports: m.exports, window: undefined, console }, { filename: file }); return m.exports; }
+
+async function liveInsurance() {
+  const res = await S.load('openinsurance');
+  ok(res.ok, 'live: insurance hall cut: ' + (res.error || 'ok'));
+  if (!res.ok) return;
+  ok(res.skipped.length === 0 && res.shorts.length === res.total && res.total === 8, 'live: every OpenInsurance card cut (' + res.shorts.length + '/' + res.total + ') ' + JSON.stringify(res.skipped));
+  const canonCards = (await fetch(S.CANON_URL).then(r => r.json())).tables.cards.filter(c => c.hall === 'openinsurance');
+  ok(canonCards.every(c => /stripped|missing/.test(c.label_status || '') && !(c.labels || []).length),
+    'live: canon still strips OpenInsurance labels — if this fails the canon restored them: wire a real label rule instead of "unlabelled"');
+  const page = await text('https://openinsurance.dawnstudio.app/');
+  ok(/<script[^>]+src="\/dissections\.js"/.test(page), 'live: insurance hall page loads its dissections');
+  const D = runScript(await text('https://openinsurance.dawnstudio.app/dissections.js'), 'dissections.js');
+  const html = D.renderHTML ? D.renderHTML('zh', new Date()) : '';
+  for (const s of res.shorts) {
+    const anchor = s.door.split('#')[1];
+    ok(html.indexOf('id="' + anchor + '"') !== -1, 'live insurance door opens its dissection: ' + s.door);
+    const src = await getStatus(s.source);
+    ok(src === 200 || src === 403, 'live insurance source answers: ' + s.source + ' → ' + src);
+  }
+}
+
+async function liveT1() {
+  const rules = runScript(await text(S.ALARM_RULES_URL), 'alarm.js');
+  ok(typeof rules.itemProblems === 'function', 'live: OpenT1 rules (alarm.js) load');
+  const res = await S.load('opent1', null, rules);
+  ok(res.ok, 'live: OpenT1 vertical cut: ' + (res.error || 'ok'));
+  if (!res.ok) return;
+  ok(res.skipped.length === 0 && res.shorts.length === res.total, 'live: every OpenT1 item cut (' + res.shorts.length + '/' + res.total + ') ' + JSON.stringify(res.skipped));
+  const page = await text('https://opent1.dawnstudio.app/');
+  ok(/id="alarm"/.test(page), 'live: OpenT1 door #alarm exists on its page');
+  for (const src of [...new Set(res.shorts.map(s => s.source))]) {
+    const st = await getStatus(src);
+    ok(st === 200 || st === 403, 'live OpenT1 source answers: ' + src + ' → ' + st);
+  }
+}
+
 async function live() {
+  await liveInsurance();
+  await liveT1();
   const res = await S.load('openpaper');
   ok(res.ok, 'live canon DB reads: ' + (res.error || 'ok'));
   if (!res.ok) return;
@@ -111,6 +227,7 @@ async function live() {
 
 (async () => {
   await loadSeams();
+  await t1LoadSeams();
   if (process.argv.includes('--live')) await live();
   console.log(passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

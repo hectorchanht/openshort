@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>OpenShort Feed — OpenPaper shorts</title>
-<meta name="description" content="The first OpenShort feed: frontier science papers cut into shorts, each with its truth label, its source and a door to the full card.">
+<title>OpenShort Feed — knowledge shorts</title>
+<meta name="description" content="OpenShort feed: shorts cut live from OpenPaper, OpenInsurance and OpenT1 — each with its truth label, its source and a door to the full card.">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="canonical" href="https://openshort.dawnstudio.app/feed/">
 <meta name="theme-color" content="#0d0d12">
-<meta property="og:title" content="OpenShort Feed — frontier science in one swipe">
-<meta property="og:description" content="Eight new science papers cut into shorts. Every short carries its truth label and its source, and opens into the full card.">
+<meta property="og:title" content="OpenShort Feed — knowledge in one swipe">
+<meta property="og:description" content="Science papers, insurance dissections and T1 news cut into shorts. Every short carries its truth label and its source, and opens into the full card.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://openshort.dawnstudio.app/feed/">
 <meta property="og:site_name" content="Dawn Studio">
@@ -15,12 +15,12 @@
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="OpenShort — Addicted to knowledge.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="OpenShort Feed — frontier science in one swipe">
-<meta name="twitter:description" content="Eight new science papers cut into shorts. Every short carries its truth label and its source, and opens into the full card.">
+<meta name="twitter:title" content="OpenShort Feed — knowledge in one swipe">
+<meta name="twitter:description" content="Science papers, insurance dissections and T1 news cut into shorts. Every short carries its truth label and its source, and opens into the full card.">
 <meta name="twitter:image" content="https://openshort.dawnstudio.app/og.png">
 <style>
 :root{--accent:#ff7a59;--bg:#0d0d12;--surface:#17171f;--text:#f5f3ee;--muted:#b9b4a8;--border:#2c2c38;
-  --ok:#5fd394;--warn:#f2b84b;--odd:#b9a2ff;--ease:cubic-bezier(.16,1,.3,1)}
+  --ok:#5fd394;--warn:#f2b84b;--odd:#b9a2ff;--official:#6cb8ff;--rumour:#ff7d9a;--unver:#9fd8cf;--ease:cubic-bezier(.16,1,.3,1)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text)}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang TC','Microsoft JhengHei',sans-serif;line-height:1.6;overflow:hidden}
@@ -37,6 +37,12 @@ body.en [data-zh],body.zh [data-en]{display:none}
 .count{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px;min-width:3.5em;text-align:right}
 .langbtn{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px}
 .langbtn:hover{border-color:var(--muted)}
+.halls{display:flex;gap:4px;padding:3px;background:var(--surface);border:1px solid var(--border);border-radius:999px}
+.halls a{text-decoration:none;color:var(--muted);font-size:14px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;
+  transition:color .2s var(--ease),background-color .2s var(--ease)}
+.halls a:hover{color:var(--text)}
+.halls a[aria-current="page"]{background:var(--text);color:var(--bg)}
+@media (max-width:560px){.top{flex-wrap:wrap}.halls{order:3;width:100%;justify-content:space-between}.halls a{flex:1;text-align:center}}
 
 .feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}
 .feed::-webkit-scrollbar{display:none}
@@ -53,9 +59,18 @@ body.en [data-zh],body.zh [data-en]{display:none}
 .lbl-reviewed{color:#0d1f15;background:var(--ok);border:1.5px solid var(--ok)}
 .lbl-reviewed i{background:#0d1f15}
 .lbl-unlabelled{color:var(--odd);border:1.5px dotted var(--odd)}
+.lbl-official{color:#071a2e;background:var(--official);border:1.5px solid var(--official)}
+.lbl-official i{background:#071a2e}
+.lbl-rumour{color:var(--rumour);border:1.5px dashed var(--rumour)}
+.lbl-rumour i{animation:pulse 1.6s var(--ease) infinite}
+.lbl-unverified{color:var(--unver);border:3px double var(--unver)}
+.lbl-unverified i{background:transparent;border:1.5px solid currentColor}
+@keyframes pulse{50%{opacity:.25}}
 .hook{font-size:clamp(26px,6.4vw,44px);line-height:1.28;font-weight:800;letter-spacing:-.01em;margin:0 0 18px;text-wrap:balance}
 .catch{margin:0 0 14px;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:14px;font-size:16px;max-width:65ch}
 .catch b{color:var(--warn);margin-right:6px}
+.answer{margin:0 0 14px;font-size:17px;max-width:65ch;color:var(--text)}
+.note{margin:0 0 14px;color:var(--muted);font-size:13px}
 .title{margin:0 0 20px;color:var(--muted);font-size:14px}
 .title cite{font-style:normal;color:var(--text)}
 .actions{display:flex;flex-wrap:wrap;gap:10px}
@@ -102,7 +117,7 @@ body.en [data-zh],body.zh [data-en]{display:none}
 @keyframes bar{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
 
 @media (prefers-reduced-motion:reduce){
-  .sk::after,.hint svg,.retry[disabled]::after{animation:none}
+  .sk::after,.hint svg,.retry[disabled]::after,.lbl-rumour i{animation:none}
   .retry[disabled] svg{animation:none}
   .short .hook,.short .catch{transition:none}
   .short.armed:not(.seen) .hook,.short.armed:not(.seen) .catch{filter:none;opacity:1;transform:none}
@@ -112,6 +127,7 @@ body.en [data-zh],body.zh [data-en]{display:none}
 <body class="en">
 <header class="top">
   <a class="brand" href="/">OPEN<span>SHORT</span></a>
+  <nav class="halls" id="halls" aria-label="Halls"></nav>
   <div class="right"><span class="count" id="count" aria-live="polite"></span>
   <button class="langbtn" id="langToggle" type="button">繁中 / EN</button></div>
 </header>
@@ -120,14 +136,18 @@ body.en [data-zh],body.zh [data-en]{display:none}
     <div class="sk l1"></div><div class="sk l2"></div><div class="sk l3"></div><div class="sk l4"></div><div class="sk l5"></div>
   </div></section>
 </main>
-<noscript><p style="padding:96px 22px">OpenShort reads the canon live and needs JavaScript. The cards themselves are at <a href="https://openpaper.dawnstudio.app/">openpaper.dawnstudio.app</a>.</p></noscript>
+<noscript><p style="padding:96px 22px">OpenShort reads its halls live and needs JavaScript. The cards themselves are at <a href="https://openpaper.dawnstudio.app/">openpaper.dawnstudio.app</a>, <a href="https://openinsurance.dawnstudio.app/">openinsurance.dawnstudio.app</a> and <a href="https://opent1.dawnstudio.app/">opent1.dawnstudio.app</a>.</p></noscript>
 <script src="/shorts.js"></script>
 <script>
 (function(){
 'use strict';
-var HALL='openpaper';
 var feed=document.getElementById('feed'), count=document.getElementById('count');
 var params=new URLSearchParams(location.search);
+// URL = state: ?hall=<hall>. Unknown or missing → the first hall.
+var HALL_ORDER=['openpaper','openinsurance','opent1'];
+var TAB={openpaper:['Papers','論文'],openinsurance:['Insurance','保險'],opent1:['T1','T1']};
+var HALL=OpenShort.HALLS[params.get('hall')]?params.get('hall'):HALL_ORDER[0];
+var SKELETON=feed.innerHTML;
 var ICON={
   door:'<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   out:'<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4H4.5v11.5H16V12M11 4h5v5M16 4l-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -147,6 +167,22 @@ document.getElementById('langToggle').addEventListener('click',function(){
   setQuery(p);
 });
 
+function hallHref(h){var p=new URLSearchParams(location.search); p.delete('s'); if(h===HALL_ORDER[0])p.delete('hall'); else p.set('hall',h); var q=p.toString(); return location.pathname+(q?'?'+q:'');}
+function drawTabs(){
+  var nav=document.getElementById('halls'); nav.innerHTML='';
+  HALL_ORDER.forEach(function(h){
+    var a=bi('a','',TAB[h][0],TAB[h][1]); a.href=hallHref(h); a.dataset.hall=h;
+    if(h===HALL)a.setAttribute('aria-current','page');
+    a.addEventListener('click',function(e){
+      if(e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;
+      e.preventDefault(); if(h===HALL)return;
+      HALL=h; history.replaceState(null,'',hallHref(h)); params=new URLSearchParams(location.search);
+      drawTabs(); feed.innerHTML=SKELETON; count.textContent=''; feed.scrollTop=0; start();
+    });
+    nav.appendChild(a);
+  });
+}
+
 function el(tag,cls,html){var e=document.createElement(tag); if(cls)e.className=cls; if(html!=null)e.innerHTML=html; return e;}
 function txt(tag,cls,t){var e=document.createElement(tag); if(cls)e.className=cls; e.textContent=t; return e;}
 function bi(tag,cls,en,zh){var e=document.createElement(tag); if(cls)e.className=cls;
@@ -163,14 +199,18 @@ function shortEl(s,i,n){
   if(s.field) meta.appendChild(txt('span','',s.field));
   var pill=el('span','pill '+L.cls,'<i></i>'); pill.appendChild(bi('span','',L.en,L.zh)); meta.appendChild(pill);
   inner.appendChild(meta);
-  var hook=txt('p','hook',s.hook); hook.lang='zh-Hant'; inner.appendChild(hook);
+  var hook; if(typeof s.hook==='string'){hook=txt('p','hook',s.hook); hook.lang='zh-Hant';} else {hook=bi('p','hook',s.hook.en,s.hook.zh); hook.lastChild.lang='zh-Hant';}
+  inner.appendChild(hook);
+  if(s.answer){var an=txt('p','answer',s.answer); an.lang='zh-Hant'; inner.appendChild(an);}
   if(s.catchLine){var c=el('p','catch'); c.appendChild(bi('b','','The catch','但係')); var ct=txt('span','',s.catchLine); ct.lang='zh-Hant'; c.appendChild(ct); inner.appendChild(c);}
-  var t=el('p','title'); var ci=txt('cite','',s.title); ci.lang='zh-Hant'; t.appendChild(ci);
+  var t=el('p','title');
+  if(s.title){var ci=txt('cite','',s.title); ci.lang='zh-Hant'; t.appendChild(ci);}
   if(s.titleEn){t.appendChild(document.createTextNode(' — ')); var ce=txt('cite','',s.titleEn); ce.lang='en'; t.appendChild(ce);}
-  if(s.date){t.appendChild(document.createTextNode(' · '+s.date));}
-  inner.appendChild(t);
+  if(s.date){t.appendChild(document.createTextNode((t.childNodes.length?' · ':'')+s.date));}
+  if(t.childNodes.length) inner.appendChild(t);
+  if(H.note) inner.appendChild(bi('p','note',H.note.en,H.note.zh));
   var acts=el('div','actions');
-  var d=el('a','btn door'); d.href=s.door; d.appendChild(bi('span','','Open the full card','睇全卡')); d.insertAdjacentHTML('beforeend',ICON.door); acts.appendChild(d);
+  var d=el('a','btn door'); d.href=s.door; d.appendChild(H.kind==='alarm'?bi('span','','Open the Alarm','入警報'):bi('span','','Open the full card','睇全卡')); d.insertAdjacentHTML('beforeend',ICON.door); acts.appendChild(d);
   var so=el('a','btn src'); so.href=s.source; so.target='_blank'; so.rel='noopener'; so.appendChild(bi('span','','Source','來源')); so.insertAdjacentHTML('beforeend',ICON.out); acts.appendChild(so);
   inner.appendChild(acts);
   sec.appendChild(inner);
@@ -183,7 +223,9 @@ function endEl(res){
   var sec=el('section','short end'); sec.id='end'; sec.style.setProperty('--h',20);
   var inner=el('div','inner');
   inner.appendChild(bi('h2','','That was the whole hall. Go deeper.','成個館睇晒。行深一步。'));
-  inner.appendChild(bi('p','','Every short here was cut from the '+H.en+' hall’s cards in the OpenSchool canon: '+res.shorts.length+' of '+res.total+' cards. The full cards carry the method, the numbers and every caveat.',
+  if(H.kind==='alarm') inner.appendChild(bi('p','','Every short here was cut live from OpenT1’s own alarm feed, judged by OpenT1’s own truth rule: '+res.shorts.length+' of '+res.total+' items.',
+    '呢度每條 Short 都由 OpenT1 自己嘅警報資料即時裁出，用 OpenT1 自己嘅真偽規則把關：'+res.total+' 條裁出 '+res.shorts.length+' 條。'));
+  else inner.appendChild(bi('p','','Every short here was cut from the '+H.en+' hall’s cards in the OpenSchool canon: '+res.shorts.length+' of '+res.total+' cards. The full cards carry the method, the numbers and every caveat.',
     '呢度每條 Short 都由 OpenSchool canon 入面'+H.zh+'嘅卡自動裁出：'+res.total+' 張卡裁出 '+res.shorts.length+' 條。全卡有方法、數字同所有限制。'));
   if(res.skipped.length){
     var sk=bi('p','skipped','Skipped '+res.skipped.length+': '+res.skipped.map(function(x){return x.id+' ('+x.problems.join(', ')+')';}).join('; '),
@@ -199,7 +241,7 @@ function endEl(res){
 function errorEl(msg){
   var sec=el('section','short err'); sec.id='error'; sec.style.setProperty('--h',8);
   var inner=el('div','inner');
-  inner.appendChild(bi('h2','','The canon could not be read.','讀唔到 canon。'));
+  inner.appendChild(bi('h2','','This hall’s source could not be read.','讀唔到呢個館嘅來源。'));
   var p=bi('p','','OpenShort keeps no copy, so there is nothing stale to show instead. Reason: ','OpenShort 唔留副本，所以冇舊資料頂住。原因：');
   var c=txt('code','',msg); p.appendChild(c); inner.appendChild(p);
   var btn=el('button','retry'); btn.type='button'; btn.innerHTML=ICON.again; btn.appendChild(bi('span','','Read again','再讀一次'));
@@ -238,12 +280,29 @@ document.addEventListener('keydown',function(e){
   if(e.key==='ArrowUp'||e.key==='k'||e.key==='PageUp'){e.preventDefault();step(-1);}
 });
 
+// OpenT1's own rule script (alarm.js) decides which T1 items may be shown; load it from OpenT1.
+var rulesP=null;
+function alarmRules(){
+  if(window.OpenT1Alarm) return Promise.resolve(window.OpenT1Alarm);
+  if(rulesP) return rulesP;
+  rulesP=new Promise(function(ok){
+    var sc=document.createElement('script'); sc.src=OpenShort.ALARM_RULES_URL;
+    sc.onload=function(){ok(window.OpenT1Alarm||null);}; sc.onerror=function(){rulesP=null; ok(null);};
+    document.head.appendChild(sc);
+  });
+  return rulesP;
+}
+
 function start(btn){
-  OpenShort.load(HALL).then(function(res){
+  var want=HALL;
+  var pre=OpenShort.HALLS[HALL].kind==='alarm'?alarmRules():Promise.resolve(null);
+  pre.then(function(rules){return OpenShort.load(want,null,rules);}).then(function(res){
+    if(want!==HALL) return;
     if(res.ok){ render(res); }
     else { feed.innerHTML=''; feed.appendChild(errorEl(res.error)); count.textContent=''; }
   });
 }
+drawTabs();
 start();
 })();
 </script>
