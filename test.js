@@ -311,6 +311,7 @@ async function live() {
   await loadSeams();
   await t1LoadSeams();
   await coverageLoadSeams();
+  await require('./test-feed.js')(ok, knownBug); // feed page UI logic in a fake DOM (coverage burn 2026-12-08)
   if (process.argv.includes('--live')) await live();
   console.log(passed + ' passed, ' + failed + ' failed' + (knownBugs ? ', ' + knownBugs + ' known bugs' : ''));
   process.exit(failed ? 1 : 0);
