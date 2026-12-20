@@ -12,6 +12,11 @@
  *  - A hall outside the canon (OpenT1) is read from its owner's own feed on every load, and the
  *    owner's own rule (OpenT1's alarm.js itemProblems) decides which items may be shown.
  *    OpenShort never re-judges or upgrades another product's truth label.
+ *  - Recent and profound (Dawn conv-579): every short carries pick = { recency, profundity, score, basis }
+ *    and the feed shows the highest score first. pickScore mirrors the shared Dawn scorer
+ *    (agent-board tools/content-pick/score.js); its assurance probe checks this mirror gives the same
+ *    numbers on every stored scenario and that the live feed's picks all carry their scores.
+ *    Signals come from the card only (its date, its truth label, its canon link degree) — never guessed.
  * Exposes window.OpenShort and module.exports for tests.
  */
 (function (root) {
@@ -83,6 +88,64 @@
     }
   };
 
+  // --- recent + profound (mirror of agent-board tools/content-pick/score.js; same numbers, checked) ---
+  var PICK = {
+    weights: { recency: 0.5, profundity: 0.5 }, undatedRecency: 0.5,
+    signalWeights: { horizon: 0.5, evidence: 0.3, links: 0.2 },
+    horizon: { trivia: 0.1, news: 0.3, shift: 0.7, landmark: 1 },
+    evidence: { primary: 1, reviewed: 1, official: 0.9, preprint: 0.6, unverified: 0.4, unlabelled: 0.4, rumour: 0.1 },
+    linksFull: 4,
+    halfLifeDays: { openpaper: 180, openinsurance: 180, opent1: 7 }
+  };
+  function r3(x) { return Math.round(x * 1000) / 1000; }
+  function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+  function toMs(d) {
+    if (d === null || d === undefined || d === '') return null;
+    var t = typeof d === 'number' ? d : Date.parse(d);
+    return isFinite(t) ? t : null;
+  }
+  function signalValue(name, v) {
+    if (v === null || v === undefined || v === '') return null;
+    if (name === 'links') return typeof v === 'number' && v >= 0 ? clamp01(v / PICK.linksFull) : null;
+    var table = PICK[name];
+    if (!table) return null;
+    return typeof v === 'number' ? clamp01(v) : (Object.prototype.hasOwnProperty.call(table, v) ? table[v] : null);
+  }
+  // candidate { date, signals:{horizon, evidence, links} }, o { now, halfLifeDays, undatedRecency, weights }
+  function pickScore(candidate, o) {
+    o = o || {};
+    var now = toMs(o.now) !== null ? toMs(o.now) : Date.now();
+    var hl = o.halfLifeDays > 0 ? o.halfLifeDays : 180;
+    var und = typeof o.undatedRecency === 'number' ? clamp01(o.undatedRecency) : PICK.undatedRecency;
+    var w = o.weights || PICK.weights, c = candidate || {}, t = toMs(c.date), rec, recB;
+    if (t === null) { rec = und; recB = 'undated → evergreen default ' + und; }
+    else { var age = Math.max(0, (now - t) / 86400000); rec = r3(Math.pow(0.5, age / hl)); recB = Math.round(age) + 'd old, half-life ' + hl + 'd'; }
+    var sig = c.signals || {}, sum = 0, wsum = 0, used = [], missing = [];
+    ['horizon', 'evidence', 'links'].forEach(function (k) {
+      var v = signalValue(k, sig[k]);
+      if (v === null) { missing.push(k); return; }
+      sum += PICK.signalWeights[k] * v; wsum += PICK.signalWeights[k]; used.push(k + '=' + sig[k]);
+    });
+    var pro = wsum ? r3(sum / wsum) : null;
+    var proB = wsum ? used.join(' ') + (missing.length ? ' (not carried: ' + missing.join(', ') + ')' : '') : 'no profundity signal (' + missing.join(', ') + ' absent)';
+    return { recency: rec, profundity: pro, score: pro === null ? null : r3(w.recency * rec + w.profundity * pro), basis: 'recency: ' + recB + '; profundity: ' + proB };
+  }
+  // "2026 年 11 月 16 日（v1）…" → "2026-11-16" (the card's first date); none → null (undated, not guessed).
+  function cardDate(text) {
+    var m = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/.exec(text || '');
+    if (!m) return null;
+    function p2(x) { return (x.length < 2 ? '0' : '') + x; }
+    return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]);
+  }
+  // Attach pick to every short and order best-first; ties keep the given order (stable).
+  function rankShorts(shorts, hall, signalsOf, now) {
+    var o = { now: now, halfLifeDays: PICK.halfLifeDays[hall] };
+    shorts.forEach(function (s, i) { s.pick = pickScore(signalsOf(s), o); s._i = i; });
+    shorts.sort(function (a, b) { return (b.pick.score === null ? -1 : b.pick.score) - (a.pick.score === null ? -1 : a.pick.score) || a._i - b._i; });
+    shorts.forEach(function (s) { delete s._i; });
+    return shorts;
+  }
+
   function field(body, name) {
     var m = new RegExp('^- \\*\\*' + name + '：\\*\\*\\s*(.+)$', 'm').exec(body);
     return m ? m[1].trim() : '';
@@ -139,6 +202,7 @@
       catchLine: '',
       label: 'unlabelled',
       labelStatus: (card && card.label_status) || '',
+      degree: card && typeof card.degree === 'number' ? card.degree : null,
       source: (card && Array.isArray(card.urls) && card.urls[0]) || sourceUrl(srcLine),
       door: h.door(card || {})
     };
@@ -158,6 +222,7 @@
       hook: paras[0] || '',
       catchLine: catchOf(body),
       label: labelOf(body),
+      degree: card && typeof card.degree === 'number' ? card.degree : null,
       source: sourceUrl(field(body, '來源')),
       door: h.door(card || {})
     };
@@ -176,8 +241,8 @@
     return problems.length ? { problems: problems } : { short: s };
   }
 
-  // canon DB → { shorts, skipped:[{id, problems}], total }
-  function cutHall(canon, hall) {
+  // canon DB → { shorts, skipped:[{id, problems}], total }; shorts best-first by pick.score (now = scoring time).
+  function cutHall(canon, hall, now) {
     var cards = (canon && canon.tables && canon.tables.cards) || null;
     if (!Array.isArray(cards)) throw new Error('canon DB has no tables.cards — its format changed');
     var shorts = [], skipped = [], mine = cards.filter(function (c) { return c && c.hall === hall; });
@@ -186,12 +251,13 @@
       if (r.short) shorts.push(r.short); else skipped.push({ id: c.id, problems: r.problems });
     });
     shorts.sort(function (a, b) { return String(a.no).localeCompare(String(b.no), 'en', { numeric: true }); });
+    rankShorts(shorts, hall, function (s) { return { date: cardDate(s.date), signals: { evidence: s.label, links: s.degree } }; }, now);
     return { shorts: shorts, skipped: skipped, total: mine.length };
   }
 
   // OpenT1 alarm.json → { shorts, skipped, total }. rules = OpenT1's own alarm.js API: an item
   // its itemProblems() rejects is skipped and named, exactly as OpenT1's own page drops it.
-  function cutAlarm(data, rules) {
+  function cutAlarm(data, rules, now) {
     if (!rules || typeof rules.itemProblems !== 'function') throw new Error('OpenT1 rules (alarm.js) not loaded');
     var items = data && data.items;
     if (!Array.isArray(items)) throw new Error('OpenT1 alarm.json has no items — its format changed');
@@ -208,6 +274,7 @@
       });
     });
     shorts.sort(function (a, b) { return Date.parse(b.date) - Date.parse(a.date); });
+    rankShorts(shorts, 'opent1', function (s) { return { date: s.date, signals: { evidence: s.label } }; }, now);
     return { shorts: shorts, skipped: skipped, total: items.length };
   }
 
@@ -243,7 +310,8 @@
 
   var api = { CANON_URL: CANON_URL, ALARM_URL: ALARM_URL, ALARM_RULES_URL: ALARM_RULES_URL,
     LABELS: LABELS, HALLS: HALLS, cut: cut, cutHall: cutHall, cutAlarm: cutAlarm, load: load,
-    labelOf: labelOf, catchOf: catchOf, sourceUrl: sourceUrl };
+    labelOf: labelOf, catchOf: catchOf, sourceUrl: sourceUrl,
+    PICK: PICK, pickScore: pickScore, cardDate: cardDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.OpenShort = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

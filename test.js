@@ -106,6 +106,24 @@ function icard(no, over) {
   ok(Object.keys(S.HALLS.openinsurance.doors).length === 8, 'all eight dissections have a door');
 }
 
+// --- recent + profound (Dawn conv-579): every pick carries its scores, best first ------
+{
+  const NOW = '2026-12-20T00:00:00Z';
+  // stale-but-easy (2019 preprint, no links) listed first; recent-profound (peer-reviewed, linked) must lead.
+  const stale = card(1, { date: '2019 年 3 月 1 日', degree: 0 });
+  const fresh = card(2, { date: '2026 年 12 月 12 日（Nature 刊登）', limits: '樣本細。', degree: 3 });
+  const r = S.cutHall(canon([stale, fresh]), 'openpaper', NOW);
+  ok(r.shorts.map(s => s.no).join() === '2,1', 'recent-profound short leads the stale-but-easy one: ' + r.shorts.map(s => s.no).join());
+  ok(r.shorts.every(s => s.pick && [s.pick.recency, s.pick.profundity, s.pick.score].every(n => typeof n === 'number' && n >= 0 && n <= 1) && /recency: .*profundity: /.test(s.pick.basis)),
+    'every short records recency, profundity, score and basis');
+  ok((r.shorts[0].pick || {}).score > (r.shorts[1].pick || {}).score, 'shown order follows the recorded score');
+  ok(/links=3/.test((r.shorts[0].pick || {}).basis) && /evidence=reviewed/.test((r.shorts[0].pick || {}).basis), 'profundity basis names the card\'s own signals');
+  ok(S.cardDate('2026 年 11 月 16 日（v1）；11 月 18 日修訂（v2）') === '2026-11-16' && S.cardDate('冇日期') === null, 'card date = its first written date; none → undated, not guessed');
+  const p = S.pickScore({ date: null, signals: { evidence: 'unlabelled' } }, { now: NOW });
+  ok(p.recency === 0.5 && /undated/.test(p.basis), 'undated card gets the evergreen default and says so');
+  ok(S.pickScore({ date: NOW, signals: {} }, { now: NOW }).score === null, 'no profundity signal → no score (flagged by the sweep), never invented');
+}
+
 // --- OpenT1 vertical: OpenT1's own rule decides ----------------------------------
 const T1_RULES = require('./test-fixtures/alarm-rules-stub.js');
 function t1(over) { return Object.assign({ id: 'a', topic: 't1', label: 'official', date: '2026-01-02', title: { en: 'E', zh: '中' }, source: 'https://lolesports.com/x' }, over); }
@@ -212,6 +230,8 @@ async function live() {
   await liveT1();
   const res = await S.load('openpaper');
   ok(res.ok, 'live canon DB reads: ' + (res.error || 'ok'));
+  ok(res.ok && res.shorts.every((s, i) => s.pick && typeof s.pick.score === 'number' && (!i || res.shorts[i - 1].pick.score >= s.pick.score)),
+    'live: every OpenPaper short records its pick scores and the feed is in score order (conv-579)');
   if (!res.ok) return;
   ok(res.skipped.length === 0, 'live: no OpenPaper card skipped: ' + JSON.stringify(res.skipped));
   ok(res.shorts.length === res.total && res.total >= 8, 'live: every OpenPaper card cut (' + res.shorts.length + '/' + res.total + ')');
