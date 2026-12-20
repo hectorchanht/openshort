@@ -178,10 +178,14 @@ async function t1LoadSeams() {
 }
 
 // --- live -----------------------------------------------------------------------
+// canada.ca's edge (Akamai) resets an HTTP/2 stream for a bare non-browser UA ("openshort-test" →
+// ERR_HTTP2_STREAM_ERROR on node 26, whose fetch speaks h2); a Mozilla-compatible UA that still names
+// this test gets 200. One UA for every source check.
+const UA = 'Mozilla/5.0 (compatible; openshort-test; +https://openshort.dawnstudio.app)';
 async function getStatus(url) {
   let last = '';
   for (let i = 0; i < 3; i++) {
-    last = await fetch(url, { method: 'GET', redirect: 'follow', headers: { 'user-agent': 'openshort-test' } }).then(r => r.status).catch(e => String(e));
+    last = await fetch(url, { method: 'GET', redirect: 'follow', headers: { 'user-agent': UA } }).then(r => r.status).catch(e => String(e));
     if (last === 200 || last === 403) return last;
   }
   return last;
@@ -240,7 +244,7 @@ async function live() {
     // The hall's fallback page lists every title, so match the door page's own <title>, not the body.
     const t = (/<title>([^<]*)<\/title>/.exec(d) || [])[1] || '';
     ok(s.titleEn && t.indexOf(s.titleEn.slice(0, 30)) === 0, 'live door opens the right full card: ' + s.door + ' → ' + t);
-    const src = await fetch(s.source, { method: 'GET', redirect: 'follow', headers: { 'user-agent': 'openshort-test' } }).then(r => r.status).catch(e => String(e));
+    const src = await getStatus(s.source);
     ok(src === 200 || src === 403, 'live source answers: ' + s.source + ' → ' + src);
   }
 }
