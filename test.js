@@ -234,8 +234,42 @@ function knownBug(cond, name) { if (!cond) { knownBugs++; console.warn('KNOWN BU
   ok(r.shorts[0].field === 'Faker' && r.shorts[0].hook.en === 'E', 'OpenT1 faker topic → field Faker');
   let threw = ''; try { S.cutAlarm({ items: [] }, {}); } catch (e) { threw = e.message; }
   ok(/not loaded/.test(threw), 'rules object without itemProblems → not loaded');
-  const bad = S.cutAlarm({ items: [t1({ id: 'a', date: '2026-01-01' }), t1({ id: 'b', date: 'not a date' }), t1({ id: 'c', date: '2026-03-01' })] }, T1_RULES);
-  knownBug(bad.shorts[0].id === 'c', 'one OpenT1 item with an unparseable date breaks newest-first order for all → ' + bad.shorts.map(s => s.id).join());
+  // Both dated items are old enough to tie on score, so the date sort decides — and NaN breaks it.
+  const bad = S.cutAlarm({ items: [t1({ id: 'a', date: '2026-01-01' }), t1({ id: 'b', date: 'not a date' }), t1({ id: 'c', date: '2026-03-01' })] }, T1_RULES, '2026-12-20');
+  const at = (id) => bad.shorts.findIndex(s => s.id === id);
+  knownBug(at('c') < at('a'), 'one OpenT1 item with an unparseable date breaks newest-first order of the other (score-tied) items → ' + bad.shorts.map(s => s.id).join());
+}
+// --- coverage burn 2026-12-21: pick scoring (conv-579) edge paths --------------------
+{
+  const NOW = '2026-12-20T00:00:00Z', near = (a, b) => Math.abs(a - b) < 1e-9;
+  const pick = (c, o) => S.pickScore(c, Object.assign({ now: NOW }, o));
+  const ago = (d) => new Date(Date.parse(NOW) - d * 86400000).toISOString();
+  const ev = { evidence: 'reviewed' };
+  ok(pick({ date: ago(0), signals: ev }).recency === 1 && pick({ date: ago(180), signals: ev }).recency === 0.5 && pick({ date: ago(360), signals: ev }).recency === 0.25, 'recency halves every 180 days by default');
+  ok(pick({ date: ago(7), signals: ev }, { halfLifeDays: 7 }).recency === 0.5 && pick({ date: ago(180), signals: ev }, { halfLifeDays: 0 }).recency === 0.5, 'half-life can be set; 0 falls back to 180, never divides by zero');
+  ok(pick({ date: ago(-30), signals: ev }).recency === 1, 'future date → recency capped at 1');
+  ok(pick({ date: 'garbage', signals: ev }).recency === 0.5 && /undated/.test(pick({ date: 'garbage', signals: ev }).basis), 'unparseable date → undated default, not NaN');
+  ok(pick(null).score === null && /no profundity signal/.test(pick(null).basis), 'null candidate → no score, no throw');
+  const full = pick({ date: ago(0), signals: { horizon: 'landmark', evidence: 'preprint', links: 2 } });
+  ok(near(full.profundity, 0.78) && near(full.score, 0.89), 'signals weighted 0.5 / 0.3 / 0.2: ' + full.profundity + ', ' + full.score);
+  ok(near(pick({ date: ago(0), signals: { evidence: 'preprint', links: 4 } }).profundity, 0.76), 'an absent signal is left out of the average, not counted as 0');
+  ok(pick({ signals: { links: 99 } }).profundity === 1 && pick({ signals: { links: 0 } }).profundity === 0, 'links clamp to 0..1');
+  ok(pick({ signals: { evidence: 'toString', links: -1 } }).score === null, 'unknown evidence (even an Object.prototype name) and negative links carry no signal');
+  const e = (k) => pick({ signals: { evidence: k } }).profundity;
+  ok(Object.keys(S.LABELS).every(k => typeof e(k) === 'number'), 'every truth label OpenShort can show has an evidence score');
+  ok(e('reviewed') > e('preprint') && e('preprint') > e('unlabelled') && e('unverified') > e('rumour'), 'better evidence scores higher: reviewed > preprint > unlabelled; unverified > rumour');
+  ok(S.cardDate('2026 年 1 月 2 日') === '2026-01-02' && S.cardDate('2026年11月16日') === '2026-11-16' && S.cardDate(null) === null, 'cardDate pads and accepts no spaces');
+
+  const tied = S.cutHall(canon([card(3), card(1), card(2)]), 'openpaper', NOW).shorts;
+  ok(tied.map(s => s.no).join() === '1,2,3' && tied.every(s => !('_i' in s)), 'score ties keep card order; no helper field left on a short');
+  ok(S.cutHall(canon([icard(1)]), 'openinsurance', NOW).shorts[0].pick.recency === 0.5, 'insurance cards (no date) score as evergreen');
+  const news = S.cutAlarm({ items: [t1({ id: 'rum', label: 'rumour', date: '2026-12-20', source: 'https://reddit.com/x' }), t1({ id: 'off', date: '2026-12-18' })] }, T1_RULES, NOW).shorts;
+  ok(news[0].id === 'off', 'OpenT1: a 2-day-old official item outranks a rumour from today');
+  ok(near(S.cutAlarm({ items: [t1({ date: '2026-12-13' })] }, T1_RULES, NOW).shorts[0].pick.recency, 0.5), 'OpenT1 uses its own 7-day half-life');
+}
+{
+  const nf = fs.readFileSync(path.join(__dirname, '404.html'), 'utf8');
+  ok(/name="robots" content="noindex"/.test(nf) && /<a href="\/">/.test(nf), '404 page: not indexed, links home without needing its remote script');
 }
 async function coverageLoadSeams() {
   const calls = [];

@@ -265,4 +265,15 @@ module.exports = async function feedTests(ok, knownBug) {
     const shown = P.feed.querySelectorAll('.short').length;
     knownBug(shown > 0 && !/class="sk /.test(P.feed.innerHTML), 'unknown truth label from OpenT1 → render throws (' + (errs[0] && errs[0].message) + '), feed left blank (' + shown + ' sections) with no error shown');
   }
+  // 11. feed shows best score first (conv-579); the counter and ?s= follow the shown order, not the card no
+  {
+    const old = card(1, {}); old.body = old.body.replace('2026 年 11 月 1 日', '2019 年 1 月 1 日');
+    const body = { tables: { cards: [old, card(2, { degree: 4 })] } };
+    const P = boot(() => res(body), { search: '?s=1' });
+    await settle();
+    const secs = P.feed.querySelectorAll('.short');
+    ok(secs.map(s => s.id).join() === 's2,s1,end', 'feed: highest pick score is drawn first: ' + secs.map(s => s.id).join());
+    ok(P.count.textContent === '2 / 2' && secs[1].scrolledIntoView === 1, 'feed: ?s=1 finds card 1 at its ranked place, counter 2 / 2');
+    ok(secs[2].all().find(e => e.classList.contains('src')).href === '#s2', 'feed: "From the top" points at the top-ranked short');
+  }
 };

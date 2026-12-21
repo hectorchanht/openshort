@@ -49,7 +49,7 @@ function boot(opts) {
   class FakeDate extends Date { static now() { return now; } constructor(...a) { if (a.length) super(...a); else super(now); } }
   let n = 0;
   const win = {
-    document: doc, navigator, localStorage, innerWidth: opts.width || 1280, location: { href: 'https://openshort.dawnstudio.app/', host: 'openshort.dawnstudio.app', pathname: '/' },
+    document: doc, navigator, localStorage, innerWidth: opts.width || 1280, location: { href: 'https://openshort.dawnstudio.app/', host: 'openshort.dawnstudio.app', origin: 'https://openshort.dawnstudio.app', pathname: '/' },
     crypto: { randomUUID: () => (opts.uuid || 'uuid-') + (++n) },
     Blob: class { constructor(parts) { this.text = parts.join(''); } },
     fetch: (url, o) => { fetches.push({ url, o, body: JSON.parse(o.body) }); return Promise.resolve({ ok: true }); },
@@ -69,6 +69,7 @@ function boot(opts) {
     tickTimer: () => intervals.filter(i => !i.cleared).forEach(i => i.f()),
     click: (target) => (doc.listeners.click || []).forEach(f => f({ target })),
     pagehide: () => (win.listeners.pagehide || []).forEach(f => f({})),
+    fire: (type, ev) => (win.listeners[type] || []).forEach(f => f(ev)),
     hide: () => { doc.visibilityState = 'hidden'; (doc.listeners.visibilitychange || []).forEach(f => f({})); }
   };
 }
@@ -201,12 +202,100 @@ module.exports = async function (ok, knownBug) {
     ok(p.events().join() === 'session_start,pageview', 'tab hidden → queue flushed at once');
     p.advance(125 * 1000);
     p.pagehide(); p.pagehide();
-    const queued = p.DA._state.queue.filter(e => e.event === 'session_end');
-    ok(queued.length === 1 && queued[0].properties.duration_bucket === '60-300', 'pagehide → one session_end (second pagehide ignored), 125 s → bucket 60-300');
-    knownBug(p.sent().some(e => e.event === 'session_end'), 'session_end is never sent: endSession sets enabled=false before flush(), and flush() returns when !enabled — event stays queued, PostHog never gets duration');
+    // Was known bug 6; fixed by analytics v1.2.0 (flush before disabling).
+    const ends = p.sent().filter(e => e.event === 'session_end');
+    ok(ends.length === 1 && ends[0].properties.duration_bucket === '60-300', 'pagehide → exactly one session_end is SENT (second pagehide ignored), 125 s → bucket 60-300');
+    ok(p.DA._state.queue.length === 0, 'pagehide leaves nothing unsent in the queue');
     const b = (s) => { const q = boot(); q.advance(s * 1000); q.pagehide(); return q.DA._state.queue.concat(q.sent()).find(e => e.event === 'session_end').properties.duration_bucket; };
     ok([b(59), b(60), b(299), b(300), b(899), b(900)].join() === '<60,60-300,60-300,300-900,300-900,>900', 'duration buckets split at 60 / 300 / 900 s');
     p.DA.init({ game: 'other' });
     ok(p.DA._state.game === 'openshort' && p.intervals.length === 1, 'second init is ignored (no second timer, product kept)');
+  }
+
+  // === coverage burn 2026-12-21: analytics v1.2 / v1.3 paths ============================
+  // --- guardrails: no IP, no person profile, no $-prefixed props smuggled in -----------
+  {
+    const p = boot();
+    p.DA.track('x', { ok: 1, $ip: '1.2.3.4', $set: { email: 'a@b.co' }, $process_person_profile: true });
+    p.tickTimer();
+    const ev = p.sent();
+    ok(ev.every(e => e.properties.$ip === '0.0.0.0' && e.properties.$geoip_disable === true && e.properties.$process_person_profile === false), 'every event: IP blanked, geoip off, no person profile — a caller cannot override');
+    const x = ev.find(e => e.event === 'x').properties;
+    ok(x.ok === 1 && !('$set' in x), 'caller props kept, $-prefixed ones dropped');
+  }
+
+  // --- resetId: a new anonymous person ---------------------------------------------------
+  {
+    const p = boot();
+    const oldSession = p.DA._state.sessionId;
+    const id = p.DA.resetId();
+    ok(p.sent().length === 2 && p.sent().every(e => e.distinct_id === 'uuid-1'), 'resetId: pending events leave under the old id first');
+    ok(id && id !== 'uuid-1' && p.store['dawn-anon-id'] === id && p.DA._state.sessionId !== oldSession, 'resetId: new id stored, new session');
+    p.DA.track('after'); p.DA.flush();
+    ok(p.sent()[2].distinct_id === id && p.sent()[2].properties.is_returning === false, 'resetId: later events use only the new id, not returning');
+    p.DA.setOptOut(true);
+    ok(p.DA.resetId() === '' && !('dawn-anon-id' in p.store), 'resetId after opt-out: no new id is made');
+  }
+
+  // --- client error capture ----------------------------------------------------------------
+  const errs = (p) => p.sent().filter(e => e.event === 'error').map(e => e.properties);
+  const err = (message, over) => Object.assign({ message, filename: 'https://openshort.dawnstudio.app/shorts.js?v=1#x', lineno: 7, colno: 3 }, over);
+  {
+    const p = boot();
+    p.fire('error', err('Uncaught boom'));
+    const e = errs(p)[0];
+    ok(e && e.error_kind === 'error' && e.message === 'boom' && e.line === 7 && e.col === 3 && e.page_path === '/', 'uncaught error is sent at once with kind, message, line, col, path');
+    ok(e && e.source === '/shorts.js', 'error source: same-origin path, no query or fragment');
+    p.fire('error', err('Uncaught boom'));
+    ok(errs(p).length === 1, 'the same error is sent once');
+    p.fire('error', err('other', { filename: 'https://cdn.example/a.js?token=s' }));
+    ok(errs(p)[1].source === 'https://cdn.example/a.js', 'error source on another origin: origin + path, no query');
+    p.fire('error', {}); p.fire('error', null);
+    ok(errs(p).length === 2, 'resource-load failure (no message) is not an error event');
+    for (let i = 0; i < 9; i++) p.fire('error', err('e' + i));
+    ok(errs(p).length === 5, 'at most 5 error events per page load: ' + errs(p).length);
+  }
+  {
+    const p = boot();
+    p.fire('error', err('bad "my secret" \'pw\' `t` mail joe@example.com id 1234567 at https://x.io/p?token=abc#f'));
+    const m = errs(p)[0].message;
+    ok(!/secret|pw|joe|example\.com|1234567|token|abc/.test(m) && /https:\/\/x\.io\/p/.test(m), 'error message scrubbed of quoted text, e-mail, long numbers, URL query: ' + m);
+    p.fire('error', err('y'.repeat(500)));
+    ok(errs(p)[1].message.length === 200, 'error message cut at 200 characters');
+    p.fire('error', err('GET /api/me?token=abc failed'));
+    knownBug(!/token=abc/.test(errs(p)[2].message), 'error scrub keeps the query of a relative URL → "' + errs(p)[2].message + '" (header promises URL queries are stripped; only http(s):// ones are)');
+  }
+  {
+    const p = boot();
+    p.fire('unhandledrejection', { reason: new TypeError('nope') });
+    p.fire('unhandledrejection', { reason: 'plain' });
+    p.fire('unhandledrejection', { reason: { user: 'joe' } });
+    p.fire('unhandledrejection', { get reason() { throw new Error('trap'); } });
+    ok(errs(p).map(e => e.error_kind + ':' + e.message).join('|') === 'rejection:TypeError: nope|rejection:plain|rejection:non-error rejection|rejection:unreadable rejection',
+      'unhandled rejections: Error, string, object (content never sent), unreadable → ' + errs(p).map(e => e.message).join('|'));
+  }
+  {
+    const p = boot({ dnt: '1' });
+    p.fire('error', err('x')); p.fire('unhandledrejection', { reason: 'x' });
+    const q = boot(); q.DA.setOptOut(true); const n = q.sent().length;
+    q.fire('error', err('x'));
+    ok(p.sent().length === 0 && q.sent().length === n, 'Do Not Track or opt-out → errors are not sent either');
+  }
+
+  // --- page vs. what it says ------------------------------------------------------------
+  {
+    const p = boot();
+    p.toggle.listeners.click[0]();
+    knownBug(/^zh/.test(p.doc.documentElement.lang), 'home language toggle leaves <html lang="en"> in 繁中 → screen readers use the wrong voice, analytics always reports lang=en (the feed page does set it)');
+    knownBug(!/No trackers|零追蹤器/.test(PAGE), 'home footer says "No trackers / 零追蹤器" while the same page sends PostHog events');
+  }
+  {
+    // Back button: browsers restore the page from the back/forward cache after pagehide(persisted).
+    const p = boot();
+    p.fire('pagehide', { persisted: true });
+    p.fire('pageshow', { persisted: true });
+    const n = p.sent().length;
+    p.DA.track('cta_click', {}); p.DA.flush();
+    knownBug(p.sent().length > n, 'after back/forward-cache restore analytics stays off: pagehide disables it, nothing listens to pageshow → later clicks are lost');
   }
 };
