@@ -276,4 +276,71 @@ module.exports = async function feedTests(ok, knownBug) {
     ok(P.count.textContent === '2 / 2' && secs[1].scrolledIntoView === 1, 'feed: ?s=1 finds card 1 at its ranked place, counter 2 / 2');
     ok(secs[2].all().find(e => e.classList.contains('src')).href === '#s2', 'feed: "From the top" points at the top-ranked short');
   }
+  // --- coverage burn 2026-12-21 (second run): recovery, tab and key edge paths ---
+  // 12. a retry that fails again leaves a working retry button, not a dead end
+  {
+    let n = 0;
+    const P = boot(() => (++n < 3 ? res(null, 500 + n) : res(CANON)));
+    await settle();
+    const retry = () => P.doc.getElementById('error').all().find(e => e.classList.contains('retry'));
+    retry().fire('click'); await settle();
+    ok(/HTTP 502/.test(P.doc.getElementById('error').textContent) && !retry().disabled, 'feed: second failure shows the new reason and a live retry button');
+    ok(P.feed.childNodes.length === 1, 'feed: repeated failures do not stack error screens');
+    retry().fire('click'); await settle();
+    ok(P.feed.querySelectorAll('.short').length === 4, 'feed: third read succeeds and renders');
+  }
+  // 13. OpenT1 rule script: retry after a network failure asks for it again; one load serves many visits
+  {
+    const P = boot(canonFetch, { search: '?hall=opent1' });
+    await settle();
+    P.scripts[0].onerror(); await settle();
+    P.doc.getElementById('error').all().find(e => e.classList.contains('retry')).fire('click');
+    ok(P.scripts.length === 2, 'feed: retry after the rule script failed requests it again');
+    P.win.OpenT1Alarm = T1_RULES; P.scripts[1].onload(); await settle();
+    ok(P.feed.querySelectorAll('.short').length === 3, 'feed: OpenT1 hall recovers once its rules load');
+    P.halls.childNodes[0].fire('click', { button: 0 }); await settle();
+    P.halls.childNodes[2].fire('click', { button: 0 }); await settle();
+    ok(P.scripts.length === 2 && P.feed.querySelectorAll('.short').length === 3, 'feed: coming back to OpenT1 reuses the loaded rules');
+    const Q = boot(canonFetch, { search: '?hall=opent1' });
+    await settle();
+    Q.scripts[0].onload(); await settle(); // answered 200 but defined no OpenT1Alarm (broken deploy)
+    Q.doc.getElementById('error').all().find(e => e.classList.contains('retry')).fire('click'); await settle();
+    knownBug(Q.scripts.length === 2, 'OpenT1 rule script that loads but defines nothing is cached as "no rules" → "Read again" never re-requests it (' + Q.scripts.length + ' request), only a page reload recovers');
+  }
+  // 14. hall tabs: current tab, card position and language across a switch
+  {
+    const P = boot(canonFetch, { search: '?s=2&lang=zh', io: true });
+    await settle();
+    const n = P.fetched.length, same = P.halls.childNodes[0].fire('click', { button: 0 });
+    await settle();
+    ok(same.defaultPrevented && P.fetched.length === n && P.loc.search === '?s=2&lang=zh', 'feed: clicking the current hall neither re-reads nor loses your place');
+    P.halls.childNodes[1].fire('click', { button: 0 });
+    ok(/class="sk /.test(P.feed.innerHTML) && P.count.textContent === '', 'feed: hall switch shows the skeleton and clears the counter while reading');
+    await settle();
+    ok(P.loc.search === '?lang=zh&hall=openinsurance' && P.body.className === 'zh', 'feed: hall switch drops ?s=, keeps the language: ' + P.loc.search);
+    ok(P.count.textContent === '1 / 2', 'feed: new hall opens at its first short, not at the old hall\'s ?s=');
+    ok(P.halls.childNodes.length === 3 && P.halls.childNodes.filter(a => a.getAttribute('aria-current')).map(a => a.dataset.hall).join() === 'openinsurance', 'feed: exactly one tab marked current after a switch');
+    ['ctrlKey', 'shiftKey'].forEach(k => ok(!P.halls.childNodes[0].fire('click', { button: 0, [k]: true }).defaultPrevented, 'feed: ' + k + ' click on a tab is left to the browser'));
+    const Q = boot(canonFetch);
+    await settle();
+    Q.lang.fire('click');
+    knownBug(/lang=zh/.test(Q.halls.childNodes[1].href), 'after the 繁中 toggle the hall tab links are stale (' + Q.halls.childNodes[1].href + ') → a hall opened in a new tab falls back to English');
+  }
+  // 15. OpenT1 deep link by item id; an old #s hash does not survive a language toggle
+  {
+    const P = boot(canonFetch, { search: '?hall=opent1&s=b', rules: T1_RULES });
+    await settle();
+    const b = P.doc.getElementById('sb');
+    ok(b && b.scrolledIntoView === 1 && P.count.textContent === '2 / 2', 'feed: ?s=<OpenT1 id> opens that item');
+    P.loc.hash = '#s1'; P.lang.fire('click');
+    ok(P.loc.hash === '' && P.loc.search === '?hall=opent1&s=b&lang=zh', 'feed: language toggle keeps hall and card, drops a stale #s hash');
+  }
+  // 16. browser shortcuts belong to the browser
+  {
+    const P = boot(canonFetch);
+    await settle();
+    const ev = { key: 'k', metaKey: true, ctrlKey: true, target: P.body, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    P.doc.listeners.keydown.forEach(f => f(ev));
+    knownBug(!ev.defaultPrevented, 'feed key handler ignores modifiers → Cmd/Ctrl+K and Cmd/Ctrl+J browser shortcuts are swallowed and scroll the feed');
+  }
 };

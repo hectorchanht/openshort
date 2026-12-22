@@ -271,6 +271,12 @@ function knownBug(cond, name) { if (!cond) { knownBugs++; console.warn('KNOWN BU
   const nf = fs.readFileSync(path.join(__dirname, '404.html'), 'utf8');
   ok(/name="robots" content="noindex"/.test(nf) && /<a href="\/">/.test(nf), '404 page: not indexed, links home without needing its remote script');
 }
+{
+  // second run 2026-12-21: the paper hall takes https sources only; the insurance hall reads card.urls[0] as it comes
+  const src = (u) => { const r = S.cutHall(canon([icard(1, { urls: [u] })]), 'openinsurance'); return r.shorts.length ? r.shorts[0].source : null; };
+  knownBug(src('http://insecure.example/x') !== 'http://insecure.example/x' && src('javascript:alert(1)') !== 'javascript:alert(1)',
+    'insurance card.urls[0] is used unchecked → Source button would link to ' + src('javascript:alert(1)') + ' (the paper hall takes https only)');
+}
 async function coverageLoadSeams() {
   const calls = [];
   const rec = (body) => (u, o) => { calls.push([u, o]); return Promise.resolve({ ok: true, json: () => Promise.resolve(body) }); };
@@ -371,6 +377,7 @@ async function live() {
   await coverageLoadSeams();
   await require('./test-feed.js')(ok, knownBug); // feed page UI logic in a fake DOM (coverage burn 2026-12-08)
   await require('./test-home.js')(ok, knownBug); // home page language + analytics privacy gates (coverage burn 2026-12-14)
+  require('./test-chrome.js')(ok); // shared header/footer CI gate never passes silently (coverage burn 2026-12-21)
   if (process.argv.includes('--live')) await live();
   console.log(passed + ' passed, ' + failed + ' failed' + (knownBugs ? ', ' + knownBugs + ' known bugs' : ''));
   process.exit(failed ? 1 : 0);
