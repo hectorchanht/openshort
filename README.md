@@ -8,6 +8,7 @@ OpenShort — addicted to knowledge. Live at https://openshort.dawnstudio.app/ �
 - `shorts.js` — OpenShort core: reads the canon DB, cuts each card into a short, scores each pick (recent + profound). No build, no dependencies.
 - `test-fixtures/alarm-rules-stub.js` — offline stand-in for OpenT1's rule; `--live` runs the real one.
 - `test.js` — `node test.js` (offline seams) · `node test.js --live` (reads the real canon DB, opens every door and source). CI runs `--live` on every push and daily.
+- `tools/mutation-check.py` — runbook for new tests: add a `(file, old, new)` row that breaks the behaviour, then `python3 tools/mutation-check.py`; every row must say CAUGHT. Works on temp copies, never on your tree.
 
 ## Where the shorts come from
 OpenShort owns no copy of the canon. On every load it reads the one OpenSchool canon DB:
