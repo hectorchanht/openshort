@@ -18,6 +18,7 @@
 <meta name="twitter:title" content="OpenShort Feed — knowledge in one swipe">
 <meta name="twitter:description" content="Science papers, insurance dissections and T1 news cut into shorts. Every short carries its truth label and its source, and opens into the full card.">
 <meta name="twitter:image" content="https://openshort.dawnstudio.app/og.png">
+<link rel="stylesheet" href="/buttons.css">
 <style>
 :root{--accent:#ff7a59;--bg:#0d0d12;--surface:#17171f;--text:#f5f3ee;--muted:#b9b4a8;--border:#2c2c38;
   --ok:#5fd394;--warn:#f2b84b;--odd:#b9a2ff;--official:#6cb8ff;--rumour:#ff7d9a;--unver:#9fd8cf;--ease:cubic-bezier(.16,1,.3,1)}
@@ -35,8 +36,7 @@ body.en [data-zh],body.zh [data-en]{display:none}
 .brand span{color:var(--accent)}
 .top .right{display:flex;align-items:center;gap:10px}
 .count{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px;min-width:3.5em;text-align:right}
-.langbtn{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px}
-.langbtn:hover{border-color:var(--muted)}
+.btn.lang{padding:6px 14px}
 .halls{display:flex;gap:4px;padding:3px;background:var(--surface);border:1px solid var(--border);border-radius:999px}
 .halls a{text-decoration:none;color:var(--muted);font-size:14px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;
   transition:color .2s var(--ease),background-color .2s var(--ease)}
@@ -74,14 +74,6 @@ body.en [data-zh],body.zh [data-en]{display:none}
 .title{margin:0 0 20px;color:var(--muted);font-size:14px}
 .title cite{font-style:normal;color:var(--text)}
 .actions{display:flex;flex-wrap:wrap;gap:10px}
-.btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;border-radius:999px;padding:12px 20px;font-weight:700;font-size:15px;
-  transition:transform .2s var(--ease),background-color .2s var(--ease)}
-.btn svg{width:18px;height:18px;flex:0 0 auto}
-.btn.door{background:var(--accent);color:#1a0b06}
-.btn.door:hover{background:#ff9274}
-.btn.src{border:1px solid var(--border);color:var(--text)}
-.btn.src:hover{border-color:var(--muted)}
-.btn:active{transform:scale(.97)}
 
 /* the one authored moment: a short's hook comes into focus as it lands */
 .short .hook,.short .catch{transition:filter .6s var(--ease),opacity .6s var(--ease),transform .6s var(--ease)}
@@ -129,7 +121,7 @@ body.en [data-zh],body.zh [data-en]{display:none}
   <a class="brand" href="/">OPEN<span>SHORT</span></a>
   <nav class="halls" id="halls" aria-label="Halls"></nav>
   <div class="right"><span class="count" id="count" aria-live="polite"></span>
-  <button class="langbtn" id="langToggle" type="button">繁中 / EN</button></div>
+  <button class="btn lang" id="langToggle" type="button">繁中 / EN</button></div>
 </header>
 <main class="feed" id="feed" aria-label="Shorts">
   <section class="short" id="loading" aria-busy="true"><div class="inner">

@@ -8,7 +8,7 @@
   "accent": "#ff7a59",
   "maxWidth": "840px",
   "header": {
-    "actions": "<button class=\"langbtn\" id=\"langToggle\" type=\"button\">繁中 / EN</button>"
+    "actions": "<button class=\"btn lang\" id=\"langToggle\" type=\"button\">繁中 / EN</button>"
   },
   "footer": {
     "tagline": "<strong>OpenShort</strong> · <span data-en>A Dawn Studio founding project — one human + AI, building in public.</span><span data-zh>Dawn Studio 立派 project — 一個人 + AI，公開建造中。</span> · <span data-en>No trackers.</span><span data-zh>零追蹤器。</span>"

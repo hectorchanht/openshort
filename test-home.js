@@ -282,6 +282,12 @@ module.exports = async function (ok, knownBug) {
     ok(p.sent().length === 0 && q.sent().length === n, 'Do Not Track or opt-out → errors are not sent either');
   }
 
+  // --- one button source (conv-676) --------------------------------------------------------
+  for (const f of ['index.html', 'feed/index.html']) {
+    const html = fs.readFileSync(path.join(__dirname, f), 'utf8');
+    ok(html.includes('<link rel="stylesheet" href="/buttons.css">') && !/\.(btn|langbtn)[^{}]*\{[^}]*(background|border)[-:]/.test(html), f + ' takes its buttons from /buttons.css and paints none itself');
+  }
+
   // --- page vs. what it says ------------------------------------------------------------
   {
     const p = boot();

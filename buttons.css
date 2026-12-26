@@ -1,0 +1,12 @@
+/* The one button source of this site (conv-676): every page links it. Tokens come from the page. */
+.btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;border-radius:999px;padding:12px 20px;font-weight:700;font-size:15px;
+  transition:transform .2s var(--ease),background-color .2s var(--ease)}
+.btn svg{width:18px;height:18px;flex:0 0 auto}
+.btn.door{background:var(--accent);color:#1a0b06}
+.btn.door:hover{background:#ff9274}
+.btn.src{border:1px solid var(--border);color:var(--text)}
+.btn.src:hover{border-color:var(--muted)}
+.btn:active{transform:scale(.97)}
+.btn.lang{display:inline-block;background:var(--surface);color:var(--text);border:1px solid var(--border);padding:7px 16px;cursor:pointer;font-weight:400;font-size:14px;flex:0 0 auto;transition:none}
+.btn.lang:hover{border-color:var(--muted)}
+.btn.lang:active{transform:none}
