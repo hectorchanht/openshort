@@ -304,13 +304,39 @@ async function coverageLoadSeams() {
 // ERR_HTTP2_STREAM_ERROR on node 26, whose fetch speaks h2); a Mozilla-compatible UA that still names
 // this test gets 200. One UA for every source check.
 const UA = 'Mozilla/5.0 (compatible; openshort-test; +https://openshort.dawnstudio.app)';
-async function getStatus(url) {
+// bioRxiv's edge answers 429 (retry-after: 0) to about every other scripted request, so a retry waits first.
+// If it still says 429, bioRxiv's own API is asked whether that paper exists: a rate limit is not a dead
+// link, and a paper the API does not know stays a failure.
+const pause = ms => new Promise(r => setTimeout(r, ms));
+async function getStatus(url, get = fetch, wait = pause) {
   let last = '';
   for (let i = 0; i < 3; i++) {
-    last = await fetch(url, { method: 'GET', redirect: 'follow', headers: { 'user-agent': UA } }).then(r => r.status).catch(e => String(e));
+    if (i) await wait(2000 * i);
+    last = await get(url, { method: 'GET', redirect: 'follow', headers: { 'user-agent': UA } }).then(r => r.status).catch(e => String(e));
     if (last === 200 || last === 403) return last;
   }
-  return last;
+  const paper = last === 429 && /^https:\/\/www\.biorxiv\.org\/content\/(10\.\d+\/[\d.]+?)(?:v\d+)?$/.exec(url);
+  if (!paper) return last;
+  const known = await get('https://api.biorxiv.org/details/biorxiv/' + paper[1]).then(r => r.json()).then(d => (d.collection || []).some(c => c.doi === paper[1])).catch(() => false);
+  if (known) console.log('rate-limited page, paper confirmed by the bioRxiv API: ' + url);
+  return known ? 200 : last;
+}
+async function sourceStatusSeams() {
+  const page = 'https://www.biorxiv.org/content/10.64898/2026.11.11.765834v1';
+  const run = async (url, statuses, api) => {
+    const waits = [], asked = [];
+    const get = async u => { asked.push(u); return /^https:\/\/api\./.test(u) ? { json: async () => api } : { status: statuses.shift() }; };
+    return { st: await getStatus(url, get, async ms => { waits.push(ms); }), waits, asked };
+  };
+  const a = await run(page, [429, 200]);
+  ok(a.st === 200 && a.waits.join() === '2000', 'source check: a 429 is retried after a pause');
+  const b = await run(page, [429, 429, 429], { collection: [{ doi: '10.64898/2026.11.11.765834' }] });
+  ok(b.st === 200 && b.waits.join() === '2000,4000' && b.asked[3] === 'https://api.biorxiv.org/details/biorxiv/10.64898/2026.11.11.765834', 'source check: a steady bioRxiv 429 is settled by the bioRxiv API');
+  ok((await run(page, [429, 429, 429], { collection: [] })).st === 429, 'source check: a paper the bioRxiv API does not know still fails');
+  const c = await run(page, [404, 404, 404], { collection: [{ doi: '10.64898/2026.11.11.765834' }] });
+  ok(c.st === 404 && c.asked.length === 3, 'source check: a bioRxiv 404 still fails, the API is not asked');
+  const d = await run('https://example.org/a', [429, 429, 429], {});
+  ok(d.st === 429 && d.asked.length === 3, 'source check: a steady 429 on any other host still fails');
 }
 async function text(url) { return fetch(url, { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').catch(() => ''); }
 // Runs another product's plain no-build script (its own published rules) in a sandbox and returns its exports.
@@ -373,6 +399,7 @@ async function live() {
 
 (async () => {
   await loadSeams();
+  await sourceStatusSeams();
   await t1LoadSeams();
   await coverageLoadSeams();
   await require('./test-feed.js')(ok, knownBug); // feed page UI logic in a fake DOM (coverage burn 2026-12-08)
