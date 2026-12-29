@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROME, FEED = 'scripts/dawn-chrome.mjs', 'feed/index.html'
+GATE, ROUTES, CORE = 'functions/_middleware.js', '_routes.json', 'shorts.js'
 MUTATIONS = [
     (CHROME, "if (cmd === 'check' && r.status === 0 && ", "if (false && "),
     (CHROME, "process.exit(r.status ?? 1)", "process.exit(r.status ?? 0)"),
@@ -25,6 +26,18 @@ MUTATIONS = [
     (FEED, "params=new URLSearchParams(location.search);\n      drawTabs", "drawTabs"),
     (FEED, "e.ctrlKey||e.shiftKey||", ""),
     (FEED, "else { feed.innerHTML='';", "else {"),
+    (GATE, "if (isPublic(url.pathname) ||", "if (true ||"),
+    (GATE, "path === r));", "path.startsWith(r)));"),
+    (GATE, "new URL('/404', url)", "url"),
+    (GATE, "status: 404", "status: page.status"),
+    (GATE, "request.method === 'HEAD' ? null : page.body", "page.body"),
+    (GATE, "|| hit(config.functions, url.pathname)", ""),
+    (GATE, ".replace(/\\/index$/, '/')", ""),
+    (ROUTES, '    "/buttons.css",\n', ""),
+    (ROUTES, '"/feed/*"', '"/feed/*", "/t*"'),
+    (FEED, "--ease:", "--eaze:"),
+    (CORE, "openpaper: 180, openinsurance: 180", "openpaper: 180"),
+    (FEED, "'openinsurance','opent1'];", "'openinsurance'];"),
 ]
 
 

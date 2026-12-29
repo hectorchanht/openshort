@@ -405,6 +405,7 @@ async function live() {
   await require('./test-feed.js')(ok, knownBug); // feed page UI logic in a fake DOM (coverage burn 2026-12-08)
   await require('./test-home.js')(ok, knownBug); // home page language + analytics privacy gates (coverage burn 2026-12-14)
   require('./test-chrome.js')(ok); // shared header/footer CI gate never passes silently (coverage burn 2026-12-21)
+  await require('./test-publish.js')(ok); // publish allowlist gate + page assets (coverage burn 2026-12-28)
   if (process.argv.includes('--live')) await live();
   console.log(passed + ' passed, ' + failed + ' failed' + (knownBugs ? ', ' + knownBugs + ' known bugs' : ''));
   process.exit(failed ? 1 : 0);
