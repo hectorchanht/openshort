@@ -64,6 +64,7 @@ footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bo
 .dawn-footer[data-dawn-chrome] .dawn-footer__legal{opacity:.6}
 </style>
 <!--/dawn-chrome:style-->
+<script src="https://dawnstudio.app/lib/dawn-lang/v1/dawn-lang.js" data-langs="en,zh" data-click="#langToggle"></script>
 </head>
 <body class="en">
 <!--dawn-chrome:header-->
@@ -96,7 +97,7 @@ footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bo
   </div>
 </footer>
 <!--/dawn-chrome:footer-->
-<script>var b=document.getElementById('langToggle');b.addEventListener('click',function(){document.body.classList.toggle('zh');document.body.classList.toggle('en');});</script>
+<script>var b=document.getElementById('langToggle');b.addEventListener('click',function(){document.body.classList.toggle('zh');document.documentElement.lang=document.body.classList.toggle('en')?'en':'zh-Hant';});</script>
 <!-- Dawn Analytics (PostHog, anonymous, opt-out in footer/settings) -->
 <script>
 /* Dawn Game Analytics — shared fleet module (SINGLE SOURCE, do not fork per game).
