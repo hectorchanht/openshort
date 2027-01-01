@@ -2,5 +2,6 @@
   "host": "openshort.dawnstudio.app",
   "functions": [],
   "private": [],
-  "public": {}
+  "public": {},
+  "offline": true
 }

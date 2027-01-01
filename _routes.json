@@ -11,6 +11,7 @@
     "/favicon.svg",
     "/feed/*",
     "/og.png",
-    "/shorts.js"
+    "/shorts.js",
+    "/sw.js"
   ]
 }
