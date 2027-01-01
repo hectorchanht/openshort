@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROME, FEED = 'scripts/dawn-chrome.mjs', 'feed/index.html'
 GATE, ROUTES, CORE = 'functions/_middleware.js', '_routes.json', 'shorts.js'
+HOME, SW, MANIFEST = 'index.html', 'sw.js', 'site.webmanifest'
 MUTATIONS = [
     (CHROME, "if (cmd === 'check' && r.status === 0 && ", "if (false && "),
     (CHROME, "process.exit(r.status ?? 1)", "process.exit(r.status ?? 0)"),
@@ -38,6 +39,19 @@ MUTATIONS = [
     (FEED, "--ease:", "--eaze:"),
     (CORE, "openpaper: 180, openinsurance: 180", "openpaper: 180"),
     (FEED, "'openinsurance','opent1'];", "'openinsurance'];"),
+    (SW, '  "/shorts.js",\n', ''),
+    (SW, '  "/feed/",\n', '  "/feed/",\n  "/test.js",\n'),
+    (SW, 'self.DAWN_OFFLINE =', 'self.DAWN_OFFLINES ='),
+    (HOME, '<script src="https://dawnstudio.app/lib/dawn-offline/v1/dawn-offline.js" defer></script>', ''),
+    (MANIFEST, '"/icon-192.png"', '"/icon-512.png"'),
+    (MANIFEST, '"purpose": "maskable"', '"purpose": "any"'),
+    (FEED, '<link rel="manifest" href="/site.webmanifest">', ''),
+    (HOME, 'data-theme-toggle aria-label', 'aria-label'),
+    (HOME, 'v(r).setItem(r.storageKey,e);', '0;'),
+    (HOME, 'if(["dark","light"].indexOf(t)<0){t="dark";}', ''),
+    (FEED, '--warn:#855e00', '--warn:#f2b84b'),
+    (HOME, 'data-click="#langToggle"', 'data-click="#langBtn"'),
+    (FEED, 'dawn-lang.js" data-langs', 'dawn-lang.js" defer data-langs'),
 ]
 
 

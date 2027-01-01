@@ -16,7 +16,7 @@ const SCRIPTS = [];
 function classList(owner) {
   return {
     contains: (c) => owner.className.split(/\s+/).indexOf(c) !== -1,
-    toggle(c) { if (this.contains(c)) owner.className = owner.className.split(/\s+/).filter(x => x !== c).join(' '); else owner.className = (owner.className + ' ' + c).trim(); }
+    toggle(c) { if (this.contains(c)) owner.className = owner.className.split(/\s+/).filter(x => x !== c).join(' '); else owner.className = (owner.className + ' ' + c).trim(); return this.contains(c); }
   };
 }
 function node(attrs, parent) {
@@ -292,7 +292,9 @@ module.exports = async function (ok, knownBug) {
   {
     const p = boot();
     p.toggle.listeners.click[0]();
-    knownBug(/^zh/.test(p.doc.documentElement.lang), 'home language toggle leaves <html lang="en"> in 繁中 → screen readers use the wrong voice, analytics always reports lang=en (the feed page does set it)');
+    ok(p.doc.documentElement.lang === 'zh-Hant', 'home language toggle sets <html lang> to zh-Hant (dawn-lang saves the choice from it)');
+    p.toggle.listeners.click[0]();
+    ok(p.doc.documentElement.lang === 'en', 'home language toggle back sets <html lang> to en');
     knownBug(!/No trackers|零追蹤器/.test(PAGE), 'home footer says "No trackers / 零追蹤器" while the same page sends PostHog events');
   }
   {

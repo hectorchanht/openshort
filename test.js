@@ -377,7 +377,18 @@ async function liveT1() {
   }
 }
 
+// The offline worker saves these cross-origin with CORS; if the import or one of them fails, the site silently stops opening offline.
+async function liveOffline() {
+  const { imports, saved } = require('./test-publish.js').offlineList();
+  for (const u of imports.map(i => i.u).concat(saved.filter(x => /^https:/.test(x)))) {
+    const r = await fetch(u, { headers: { origin: 'https://openshort.dawnstudio.app' } });
+    const type = r.headers.get('content-type'), cors = r.headers.get('access-control-allow-origin');
+    ok(r.status === 200 && !r.redirected && /javascript/.test(type) && (cors === '*' || cors === 'https://openshort.dawnstudio.app'), 'live: shared script can be saved for offline: ' + u + ' → ' + [r.status, type, cors].join(' '));
+  }
+}
+
 async function live() {
+  await liveOffline();
   await liveInsurance();
   await liveT1();
   const res = await S.load('openpaper');
@@ -406,6 +417,7 @@ async function live() {
   await require('./test-home.js')(ok, knownBug); // home page language + analytics privacy gates (coverage burn 2026-12-14)
   require('./test-chrome.js')(ok); // shared header/footer CI gate never passes silently (coverage burn 2026-12-21)
   await require('./test-publish.js')(ok); // publish allowlist gate + page assets (coverage burn 2026-12-28)
+  require('./test-theme.js')(ok); // light/dark switch, light palette contrast, language script order (coverage burn 2027-01-01)
   if (process.argv.includes('--live')) await live();
   console.log(passed + ' passed, ' + failed + ' failed' + (knownBugs ? ', ' + knownBugs + ' known bugs' : ''));
   process.exit(failed ? 1 : 0);
